@@ -1,70 +1,7 @@
 import pygame
 import settings as cfg
 from screens.game_screen import run as game_screen
-from game.entities import Paddle, Brick, Ball
-from game.level import load_level
 
-def _bounce_off_rect(ball: Ball, rect: pygame.Rect):
-    """ Checks if the Ball collides with the given rect. """
-
-    # Calculate ball's overlaps and find the smallest one
-    overlap_left = ball.rect.right - rect.left
-    overlap_right = rect.right - ball.rect.left
-    overlap_top = ball.rect.bottom - rect.top
-    overlap_bottom = rect.bottom - ball.rect.top
-
-    min_overlap = min(
-        overlap_bottom,
-        overlap_left,
-        overlap_right,
-        overlap_top)
-    
-    # Calculate the Ball's final velocities
-    if min_overlap == overlap_top and ball.vy > 0:
-        print('top')
-        ball.rect.bottom = rect.top
-        ball.vy *= -1
-    elif min_overlap == overlap_bottom and ball.vy < 0:
-        print('bottom')
-
-        ball.rect.top = rect.bottom
-        ball.vy *= -1
-    elif min_overlap == overlap_left and ball.vx > 0:
-        print('left')
-
-        ball.rect.right = rect.left
-        ball.vx *= -1
-    elif min_overlap == overlap_right and ball.vy < 0:
-        print('right')
-
-        ball.rect.left = rect.right
-        ball.vx *= -1
-
-def _handle_ball_vs_bricks(
-    ball: Ball,
-    bricks: list[Brick],
-) -> int:
-
-    scored = 0
-    for brick in bricks[:]:  
-        if not ball.rect.colliderect(brick.rect):
-            continue
-        _bounce_off_rect(ball, brick.rect)
-        if brick.hp == -1: 
-            continue
-        bonus_type = brick.hit()
-
-        if brick.hp <= 0:
-            bricks.remove(brick)
-            scored += 10
-    return scored
-
-def _handle_ball_vs_paddle(ball: Ball, paddle: Paddle) -> None:
-    """ Handles Ball bounce over the Paddle. """
-    _bounce_off_rect(ball, paddle.rect)
-    offset = (ball.rect.centerx - paddle.rect.centerx) / (paddle.rect.width / 2)
-    max_vx = cfg.MAX_BALL_SPEED_X
-    ball.vx = max(-max_vx, min(max_vx, offset * max_vx))
 
 def main():
     pygame.init()
@@ -72,43 +9,67 @@ def main():
     pygame.display.set_caption("Arkanoid")
     clock = pygame.time.Clock()
 
+    title_font = pygame.font.Font(None, 70)
+    game_font = pygame.font.Font(None, 40)
+
+    current_level = 1
+    max_level = 3
+    game_state = 'title_screen'
+
     running = True
-    paddle = Paddle()
-
-    bricks, rows, cols = load_level(1)
-    ball = Ball(cfg.WIDTH // 2, cfg.HEIGHT)
-
     while running:
-        # Main Loop
         screen.fill(cfg.BLACK)
 
-        # Update Section
-        keys = pygame.key.get_pressed()
+        if game_state == 'title_screen':
+            title_surf = title_font.render("ARKANOID", True, cfg.WHITE)
+            title_rect = title_surf.get_rect(center=(cfg.WIDTH // 2, cfg.HEIGHT // 2 - 50))
+            screen.blit(title_surf, title_rect)
 
-        paddle.move(keys)
+            start_surf = game_font.render("Press SPACE to Start", True, cfg.WHITE)
+            start_rect = start_surf.get_rect(center=(cfg.WIDTH // 2, cfg.HEIGHT // 2 + 20))
+            screen.blit(start_surf, start_rect)
 
-        _handle_ball_vs_bricks(ball, bricks)
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    running = False
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
+                    current_level = 1
+                    game_state = 'playing'
 
-        if ball.rect.colliderect(paddle.rect) and ball.vy > 0:
-            _handle_ball_vs_paddle(ball, paddle)
-
-        for brick in bricks:
-            brick.draw(screen)
-
-        ball.update()
-
-        # Draw Section
-        paddle.draw(screen)
-        ball.draw(screen)
-
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:   # Press "close" button
+        elif game_state == 'playing':
+            result = game_screen(screen, clock, current_level)
+            if result == 'next_level':
+                current_level += 1
+                if current_level > max_level:
+                    game_state = 'you_win'
+                else:
+                    game_state = 'playing'
+            elif result == 'game_over':
+                game_state = 'game_over'
+            elif result == 'quit':
                 running = False
 
-        pygame.display.flip()   # Screen Update
-        clock.tick(cfg.FPS)         # FPS (Frames Per Second)
+        elif game_state in ('game_over', 'you_win'):
+            msg = "GAME OVER" if game_state == 'game_over' else "YOU WIN!"
+            msg_surf = title_font.render(msg, True, cfg.WHITE)
+            msg_rect = msg_surf.get_rect(center=(cfg.WIDTH // 2, cfg.HEIGHT // 2 - 20))
+            screen.blit(msg_surf, msg_rect)
+
+            restart_surf = game_font.render("Press SPACE for Title Screen", True, cfg.WHITE)
+            restart_rect = restart_surf.get_rect(center=(cfg.WIDTH // 2, cfg.HEIGHT // 2 + 30))
+            screen.blit(restart_surf, restart_rect)
+
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    running = False
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
+                    game_state = 'title_screen'
+
+        pygame.display.flip()
+        clock.tick(cfg.FPS)
 
     pygame.quit()
+
 
 if __name__ == "__main__":
     main()
